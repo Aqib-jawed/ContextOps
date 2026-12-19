@@ -1,6 +1,7 @@
 import express, { Router, type RequestHandler } from 'express';
 import { JSON_BODY_LIMIT } from '../../middleware/security';
 import { createVerifyWebhook } from '../../middleware/verify-webhook';
+import { alertWebhookController } from '../alerts/alerts.controller';
 import { deploymentWebhookController } from '../deployments/deployments.controller';
 
 export interface WebhooksRouterOptions {
@@ -21,6 +22,7 @@ export function createWebhooksRouter(options: WebhooksRouterOptions): Router {
 
   router.use(options.webhookLimiter);
   router.post('/:slug/deployments', rawJson, verifyWebhook, deploymentWebhookController);
+  router.post('/:slug/alerts', rawJson, verifyWebhook, alertWebhookController);
 
   return router;
 }

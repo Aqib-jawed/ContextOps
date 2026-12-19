@@ -8,6 +8,7 @@ import { notFoundHandler } from './middleware/not-found';
 import { createRateLimiters } from './middleware/rate-limit';
 import { createHttpLogger, requestIdMiddleware } from './middleware/request-id';
 import { createJsonParser, createSecurityMiddleware } from './middleware/security';
+import { createAlertsRouter } from './modules/alerts/alerts.routes';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createDeploymentsRouter } from './modules/deployments/deployments.routes';
 import { healthRouter } from './modules/health/health.routes';
@@ -61,6 +62,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   );
   app.use('/api/v1/graph', createGraphRouter(authenticate));
   app.use('/api/v1/deployments', createDeploymentsRouter(authenticate));
+  app.use('/api/v1/alerts', createAlertsRouter(authenticate));
 
   if (options.configureRoutes) {
     options.configureRoutes(app);

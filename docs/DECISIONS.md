@@ -39,3 +39,8 @@
 - **Context:** Webhook senders retry on timeouts or network drops, so identical `eventId` deliveries can arrive sequentially or concurrently.
 - **Decision:** Insert a `{ serviceId, kind, eventId, status: 'processing' }` row into `webhookdeliveries` (with a unique compound index and 7-day TTL) before side effects. Duplicate-key errors return `200 { data: { duplicate: true } }`; successes mark `done`; processing failures delete the marker so retries can succeed.
 - **Consequences:** Idempotency works safely across concurrent requests and multiple server instances without Redis, and works uniformly for both deployments (Phase 4) and alerts (Phase 5).
+
+## ADR-009: Alert fingerprint normalization and partial unique index
+- **Context:** Real monitoring alerts often vary only in numeric readings (e.g., `512ms` vs `530ms`), request UUIDs, or label key order, which would flood responders with duplicate rows unless collapsed. Parallel bursts can also race during upsert.
+- **Decision:** Compute `fingerprint = sha256(serviceId | normalizedTitle | source | sortedLabels)` after masking UUIDs/hex IDs as `<id>` and digit runs as `#`. Enforce a MongoDB **partial unique index** on `(serviceId, fingerprint)` where `status: 'open'`, perform an atomic aggregation-pipeline upsert (keeping `severity`/`severityRank` strictly monotonic), and retry once on `E11000`.
+- **Consequences:** Noisy alerts collapse cleanly into one row with an accurate `count`, concurrent bursts never create duplicate open alerts, and resolving an alert frees the key so a future recurrence opens a fresh alert.
