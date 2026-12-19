@@ -1,8 +1,6 @@
 # ContextOps
 
-[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
-
-> Replace `OWNER/REPO` with your GitHub repository slug. **CI status:** workflow updated in Phase 14; it has **not run yet** until pushed to GitHub.
+[![CI](https://github.com/Aqib-jawed/ContextOps/actions/workflows/ci.yml/badge.svg)](https://github.com/Aqib-jawed/ContextOps/actions/workflows/ci.yml)
 
 ContextOps is a connected engineering context console (MERN + TypeScript) that links service dependencies, signed deployment webhooks, deduplicated alerts, and incidents so responders immediately see which recent deployments are most likely to have caused an outage, with human-readable reasons.
 
@@ -160,7 +158,7 @@ erDiagram
 
 ```powershell
 # 1. Clone and install dependencies
-git clone <YOUR_REPO_URL>
+git clone https://github.com/Aqib-jawed/ContextOps.git
 cd ContextOps
 npm install
 
