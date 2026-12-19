@@ -1,5 +1,7 @@
 import type { Request, RequestHandler, Response } from 'express';
 import { AppError, ERROR_CODES } from '../../lib/errors';
+import { paginationQuerySchema } from '../../lib/pagination';
+import { getServiceImpact, getServiceTimeline } from './services.read-models';
 import {
   createServiceSchema,
   escalationPolicySchema,
@@ -76,4 +78,20 @@ export async function updateEscalationPolicyController(req: Request, res: Respon
 export async function getGraphController(_req: Request, res: Response): Promise<void> {
   const graph = await getGraph();
   res.status(200).json({ data: graph });
+}
+
+export async function getServiceTimelineController(req: Request, res: Response): Promise<void> {
+  const { id } = serviceIdParamsSchema.parse(req.params);
+  const query = paginationQuerySchema.parse(req.query);
+  const result = await getServiceTimeline(id, query);
+  res.status(200).json({
+    data: result.items,
+    meta: { nextCursor: result.nextCursor },
+  });
+}
+
+export async function getServiceImpactController(req: Request, res: Response): Promise<void> {
+  const { id } = serviceIdParamsSchema.parse(req.params);
+  const impact = await getServiceImpact(id);
+  res.status(200).json({ data: impact });
 }

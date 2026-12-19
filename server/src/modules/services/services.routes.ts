@@ -6,6 +6,8 @@ import {
   deleteServiceController,
   getGraphController,
   getServiceController,
+  getServiceImpactController,
+  getServiceTimelineController,
   listServicesController,
   updateEscalationPolicyController,
   updateServiceController,
@@ -22,6 +24,8 @@ export function createServicesRouter(options: ServicesRouterOptions): Router {
   router.use(options.authenticate);
 
   router.get('/', requireRole('viewer'), listServicesController);
+  router.get('/:id/timeline', requireRole('viewer'), getServiceTimelineController);
+  router.get('/:id/impact', requireRole('viewer'), getServiceImpactController);
   router.get('/:idOrSlug', requireRole('viewer'), getServiceController);
 
   router.post('/', requireRole('admin'), createServiceController(options.encryptionKey));

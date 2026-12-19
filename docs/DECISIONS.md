@@ -64,3 +64,13 @@
 - **Context:** Unacknowledged incidents must escalate on a schedule without introducing Redis, job queues, or cron libraries (`AGENTS.md` §3), while staying safe if multiple API instances run simultaneously.
 - **Decision:** Use a single unref'd `setInterval` (`ESCALATION_TICK_SECONDS`, default 30 s) guarded by an in-process overlap flag (`running`), calling `runEscalationTick(now)`. Each escalation performs a conditional `findOneAndUpdate` requiring `active: true`, `status: 'open'`, and `escalationLevel == currentLevel`.
 - **Consequences:** Zero extra infrastructure and trivially testable with injected `now: Date`. Even across multiple replicas running the tick simultaneously, MongoDB ensures each escalation level fires at most once. Trade-off: precision is bounded by the tick interval (up to 30 s) and notifications are simulated log/timeline entries.
+
+## ADR-014: Public status page uses generated titles and strict allow-listing
+- **Context:** Internal incident titles and timeline notes frequently contain stack traces, database names, responder names, or private operational details that must never appear on an unauthenticated status page.
+- **Decision:** `GET /api/v1/public/status` includes only `isPublic: true` services, replaces internal incident titles with generated strings (`"<Service>: degraded performance"` / `"<Service>: major outage"`), and returns only timeline entries where `public === true` mapped to `{ at, message }`. Cached for 30 s (`Cache-Control: public, max-age=30`).
+- **Consequences:** Accidental data leaks are structurally impossible; a dedicated leak test verifies internal titles, IDs, emails, private updates, and non-public services are absent.
+
+## ADR-015: Bounded per-source fetch approximation for unified service timeline
+- **Context:** A service timeline merges three separate collections (deployments, alerts, embedded incident timeline entries) without introducing a denormalized event-store collection.
+- **Decision:** Fetch up to `limit + 1` newest items from each source constrained by `at <= cursor.at`, flatten and filter exact `(at, refId)` cursor ties, sort newest first, and slice `limit`.
+- **Consequences:** Fast, indexed, and simple with deterministic pagination across tied timestamps. Trade-off: if one incident contains more than `limit` embedded timeline entries, older entries from that same incident beyond the fetch window could be clipped when paginating deeply—acceptable for typical service histories.

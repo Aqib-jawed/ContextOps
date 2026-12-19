@@ -2,7 +2,10 @@ import { Types, trusted } from 'mongoose';
 import { decryptSecret, encryptSecret, generateWebhookSecret } from '../../lib/crypto';
 import { AppError, ERROR_CODES } from '../../lib/errors';
 import { detectCycle } from '../../lib/graph';
+import { deriveHealth, type HealthStatus } from '../../lib/health';
+import { formatIncidentNumber } from '../../lib/incident-state';
 import { decodeCursor, encodeCursor } from '../../lib/pagination';
+import type { Severity } from '../../lib/severity';
 import { IncidentModel } from '../incidents/incidents.model';
 import { ServiceModel, type EscalationPolicy, type ServiceDoc } from './services.model';
 import {
@@ -26,6 +29,9 @@ export interface PublicService {
   dependsOn: string[];
   secretRotatedAt: string | null;
   escalationPolicy: EscalationPolicy;
+  health?: HealthStatus;
+  activeIncidentId?: string | null;
+  activeIncidentNumber?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -190,6 +196,42 @@ export async function createService(
   }
 }
 
+interface ActiveIncidentSummary {
+  _id: Types.ObjectId;
+  serviceId: Types.ObjectId;
+  number: number;
+  severity: Severity;
+}
+
+async function fetchActiveIncidentMap(
+  serviceIds: Types.ObjectId[],
+): Promise<Map<string, ActiveIncidentSummary>> {
+  if (serviceIds.length === 0) {
+    return new Map();
+  }
+  const active = await IncidentModel.find({
+    serviceId: trusted({ $in: serviceIds }),
+    active: true,
+  })
+    .select('_id serviceId number severity')
+    .lean<ActiveIncidentSummary[]>()
+    .exec();
+
+  return new Map(active.map((inc) => [inc.serviceId.toString(), inc]));
+}
+
+function attachHealth(
+  service: PublicService,
+  activeIncident?: ActiveIncidentSummary,
+): PublicService {
+  return {
+    ...service,
+    health: deriveHealth(activeIncident?.severity ?? null),
+    activeIncidentId: activeIncident ? activeIncident._id.toString() : null,
+    activeIncidentNumber: activeIncident ? formatIncidentNumber(activeIncident.number) : null,
+  };
+}
+
 export async function listServices(
   query: ListServicesQuery,
 ): Promise<{ items: PublicService[]; nextCursor: string | null }> {
@@ -219,10 +261,11 @@ export async function listServices(
 
   const hasMore = rows.length > query.limit;
   const page = hasMore ? rows.slice(0, query.limit) : rows;
+  const healthMap = await fetchActiveIncidentMap(page.map((doc) => doc._id));
   const lastItem = page[page.length - 1];
 
   return {
-    items: page.map(toPublicService),
+    items: page.map((doc) => attachHealth(toPublicService(doc), healthMap.get(doc._id.toString()))),
     nextCursor: hasMore && lastItem ? encodeCursor(lastItem._id.toString()) : null,
   };
 }
@@ -234,7 +277,8 @@ export async function getServiceByIdOrSlug(idOrSlug: string): Promise<PublicServ
   if (!service) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Service not found');
   }
-  return toPublicService(service);
+  const healthMap = await fetchActiveIncidentMap([service._id]);
+  return attachHealth(toPublicService(service), healthMap.get(service._id.toString()));
 }
 
 export async function updateService(id: string, input: UpdateServiceInput): Promise<PublicService> {

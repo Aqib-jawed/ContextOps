@@ -13,6 +13,8 @@ import { createAuthRouter } from './modules/auth/auth.routes';
 import { createDeploymentsRouter } from './modules/deployments/deployments.routes';
 import { healthRouter } from './modules/health/health.routes';
 import { createIncidentsRouter } from './modules/incidents/incidents.routes';
+import { createDashboardRouter } from './modules/insights/insights.routes';
+import { createEcosystemRouter, createPublicRouter } from './modules/public/public.routes';
 import { createGraphRouter, createServicesRouter } from './modules/services/services.routes';
 import { createUsersRouter } from './modules/users/users.routes';
 import { createWebhooksRouter } from './modules/webhooks/webhooks.routes';
@@ -72,6 +74,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/deployments', createDeploymentsRouter(authenticate));
   app.use('/api/v1/alerts', createAlertsRouter(authenticate));
   app.use('/api/v1/incidents', createIncidentsRouter({ authenticate, correlationParams }));
+  app.use('/api/v1/dashboard', createDashboardRouter(authenticate));
+  app.use('/api/v1/public', createPublicRouter());
+  app.use('/api/v1/ecosystem', createEcosystemRouter());
 
   if (options.configureRoutes) {
     options.configureRoutes(app);
