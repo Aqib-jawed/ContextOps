@@ -1,0 +1,49 @@
+services:
+  - type: web
+    name: contextops-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build --workspace=server && npm run build:scripts --workspace=server
+    startCommand: npm run start --workspace=server
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: '4000'
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 1h
+      - key: BCRYPT_ROUNDS
+        value: '12'
+      - key: SECRETS_ENCRYPTION_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: TRUST_PROXY
+        value: '1'
+      - key: WEBHOOK_TOLERANCE_SECONDS
+        value: '300'
+      - key: INCIDENT_MIN_SEVERITY
+        value: high
+      - key: CORRELATION_LOOKBACK_MINUTES
+        value: '360'
+      - key: CORRELATION_TAU_MINUTES
+        value: '60'
+      - key: ESCALATION_TICK_SECONDS
+        value: '30'
+      - key: SCHEDULER_ENABLED
+        value: 'true'
+      - key: DEMO_MODE
+        value: 'true'
+      - key: RATE_LIMIT_ENABLED
+        value: 'true'
+      - key: LOG_LEVEL
+        value: info
+      - key: SEED_ADMIN_EMAIL
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false

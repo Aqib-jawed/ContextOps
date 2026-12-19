@@ -15,6 +15,7 @@
     "webhook:send": "tsx scripts/send-webhook.ts",
     "db:seed": "tsx scripts/seed.ts",
     "db:seed:prod": "node dist-scripts/scripts/seed.js",
+    "smoke": "tsx scripts/smoke.ts",
     "build:scripts": "tsc -p tsconfig.seed.json"
   },
   "dependencies": {
