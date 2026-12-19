@@ -18,7 +18,8 @@
     "test": "npm run test --workspace=server",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "user:create-admin": "npm run user:create-admin --workspace=server"
+    "user:create-admin": "npm run user:create-admin --workspace=server",
+    "webhook:send": "npm run webhook:send --workspace=server --"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",

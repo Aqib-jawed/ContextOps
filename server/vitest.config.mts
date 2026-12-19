@@ -15,6 +15,7 @@ export default defineConfig({
       JWT_EXPIRES_IN: '1h',
       BCRYPT_ROUNDS: '4',
       SECRETS_ENCRYPTION_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=',
+      WEBHOOK_TOLERANCE_SECONDS: '300',
       RATE_LIMIT_ENABLED: 'false',
       CORS_ORIGINS: 'http://localhost:5173',
       TRUST_PROXY: 'false',

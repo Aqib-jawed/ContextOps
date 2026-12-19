@@ -7,11 +7,13 @@ import { createErrorHandler } from './middleware/error-handler';
 import { notFoundHandler } from './middleware/not-found';
 import { createRateLimiters } from './middleware/rate-limit';
 import { createHttpLogger, requestIdMiddleware } from './middleware/request-id';
-import { createSecurityMiddleware } from './middleware/security';
+import { createJsonParser, createSecurityMiddleware } from './middleware/security';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createDeploymentsRouter } from './modules/deployments/deployments.routes';
 import { healthRouter } from './modules/health/health.routes';
 import { createGraphRouter, createServicesRouter } from './modules/services/services.routes';
 import { createUsersRouter } from './modules/users/users.routes';
+import { createWebhooksRouter } from './modules/webhooks/webhooks.routes';
 
 export interface CreateAppOptions {
   config?: Env;
@@ -24,7 +26,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const logger =
     options.logger ?? createLogger({ level: config.LOG_LEVEL, nodeEnv: config.NODE_ENV });
 
-  const { globalLimiter, authLimiter } = createRateLimiters(config.RATE_LIMIT_ENABLED);
+  const { globalLimiter, authLimiter, webhookLimiter } = createRateLimiters(
+    config.RATE_LIMIT_ENABLED,
+  );
   const authenticate = createAuthenticate(config.JWT_SECRET);
 
   const app = express();
@@ -36,6 +40,18 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(createSecurityMiddleware(config.CORS_ORIGINS));
   app.use(globalLimiter);
 
+  // Mount webhooks BEFORE global express.json() so HMAC runs on the exact raw bytes.
+  app.use(
+    '/api/v1/webhooks',
+    createWebhooksRouter({
+      encryptionKey: config.SECRETS_ENCRYPTION_KEY,
+      toleranceSeconds: config.WEBHOOK_TOLERANCE_SECONDS,
+      webhookLimiter,
+    }),
+  );
+
+  app.use(createJsonParser());
+
   app.use('/api/v1', healthRouter);
   app.use('/api/v1/auth', createAuthRouter({ config, authenticate, authLimiter }));
   app.use('/api/v1/users', createUsersRouter(authenticate));
@@ -44,6 +60,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     createServicesRouter({ authenticate, encryptionKey: config.SECRETS_ENCRYPTION_KEY }),
   );
   app.use('/api/v1/graph', createGraphRouter(authenticate));
+  app.use('/api/v1/deployments', createDeploymentsRouter(authenticate));
 
   if (options.configureRoutes) {
     options.configureRoutes(app);

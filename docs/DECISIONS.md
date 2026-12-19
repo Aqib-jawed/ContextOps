@@ -29,3 +29,13 @@
 - **Context:** Service graphs are confusing unless "upstream" and "downstream" have one consistent meaning across correlation, impact views, and UI edges.
 - **Decision:** Store `dependsOn` as outgoing edges `from -> to` meaning "`from` depends on (calls) `to`". BFS over `dependsOn` finds upstream dependencies (used by incident correlation); reversing those edges finds downstream dependents (blast radius / impact view).
 - **Consequences:** Matches how engineers naturally declare a service's dependencies (`web-app` depends on `api-gateway`), keeps graph algorithms in `src/lib/graph.ts` pure and tiny, and guarantees cycle-free DAGs via `detectCycle()` on every write.
+
+## ADR-007: Raw body HMAC verification with timestamp replay window
+- **Context:** Re-serializing `req.body` after `express.json()` can change whitespace or key order, breaking HMAC verification. Signed requests without timestamps can also be replayed indefinitely.
+- **Decision:** Mount `/api/v1/webhooks` before the global JSON parser using `express.raw({ type: 'application/json', limit: '100kb' })`. Verify `HMAC-SHA256(secret, timestamp + "." + rawBody)` with `crypto.timingSafeEqual` on a single `v1=<hex>` signature, and enforce `WEBHOOK_TOLERANCE_SECONDS` (default 300 s). Check timestamp tolerance before slug lookup and return identical `401 INVALID_SIGNATURE` responses for unknown slugs, missing headers, and bad signatures.
+- **Consequences:** Signatures match exact wire bytes, replays outside the window are rejected (`401 REPLAY_REJECTED`), and attackers cannot enumerate valid service slugs.
+
+## ADR-008: Dedicated `webhookdeliveries` table for idempotency
+- **Context:** Webhook senders retry on timeouts or network drops, so identical `eventId` deliveries can arrive sequentially or concurrently.
+- **Decision:** Insert a `{ serviceId, kind, eventId, status: 'processing' }` row into `webhookdeliveries` (with a unique compound index and 7-day TTL) before side effects. Duplicate-key errors return `200 { data: { duplicate: true } }`; successes mark `done`; processing failures delete the marker so retries can succeed.
+- **Consequences:** Idempotency works safely across concurrent requests and multiple server instances without Redis, and works uniformly for both deployments (Phase 4) and alerts (Phase 5).

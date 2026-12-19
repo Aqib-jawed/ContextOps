@@ -10,10 +10,17 @@ export interface AuthenticatedUser {
   updatedAt: string;
 }
 
+export interface VerifiedWebhookContext {
+  serviceId: string;
+  slug: string;
+  rawBody: Buffer;
+}
+
 declare global {
   namespace Express {
     interface Request {
       user?: AuthenticatedUser;
+      webhook?: VerifiedWebhookContext;
     }
   }
 }

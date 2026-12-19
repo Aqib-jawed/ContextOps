@@ -2,7 +2,7 @@ import cors from 'cors';
 import express, { type RequestHandler } from 'express';
 import helmet from 'helmet';
 
-const JSON_BODY_LIMIT = '100kb';
+export const JSON_BODY_LIMIT = '100kb';
 
 export function createSecurityMiddleware(corsOrigins: string[]): RequestHandler[] {
   const allowList = new Set(corsOrigins);
@@ -20,6 +20,9 @@ export function createSecurityMiddleware(corsOrigins: string[]): RequestHandler[
       },
       credentials: true,
     }),
-    express.json({ limit: JSON_BODY_LIMIT }),
   ];
+}
+
+export function createJsonParser(): RequestHandler {
+  return express.json({ limit: JSON_BODY_LIMIT });
 }

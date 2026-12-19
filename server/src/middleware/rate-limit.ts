@@ -6,6 +6,8 @@ const GLOBAL_WINDOW_MS = 60 * 1000;
 const GLOBAL_MAX_REQUESTS = 300;
 const AUTH_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_MAX_REQUESTS = 10;
+const WEBHOOK_WINDOW_MS = 60 * 1000;
+const WEBHOOK_MAX_REQUESTS = 120;
 
 const noopMiddleware: RequestHandler = (_req: Request, _res: Response, next: NextFunction) => {
   next();
@@ -26,6 +28,7 @@ function createLimiter(windowMs: number, limit: number): RequestHandler {
 export interface RateLimiters {
   globalLimiter: RequestHandler;
   authLimiter: RequestHandler;
+  webhookLimiter: RequestHandler;
 }
 
 export function createRateLimiters(enabled: boolean): RateLimiters {
@@ -33,11 +36,13 @@ export function createRateLimiters(enabled: boolean): RateLimiters {
     return {
       globalLimiter: noopMiddleware,
       authLimiter: noopMiddleware,
+      webhookLimiter: noopMiddleware,
     };
   }
 
   return {
     globalLimiter: createLimiter(GLOBAL_WINDOW_MS, GLOBAL_MAX_REQUESTS),
     authLimiter: createLimiter(AUTH_WINDOW_MS, AUTH_MAX_REQUESTS),
+    webhookLimiter: createLimiter(WEBHOOK_WINDOW_MS, WEBHOOK_MAX_REQUESTS),
   };
 }

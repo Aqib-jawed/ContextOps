@@ -358,6 +358,16 @@ export async function getGraph(): Promise<GraphResponse> {
   return { nodes, edges };
 }
 
+// Internal helper for webhook lookup. Never expose secrets through routes.
+export async function findServiceIdBySlug(slug: string): Promise<string | null> {
+  const doc = await ServiceModel.findOne({ slug: slug.toLowerCase() })
+    .select('_id')
+    .lean<{ _id: Types.ObjectId }>()
+    .exec();
+
+  return doc ? doc._id.toString() : null;
+}
+
 // Internal helper for webhook signature verification. Never expose through a route.
 export async function getServiceSecret(
   serviceId: string,

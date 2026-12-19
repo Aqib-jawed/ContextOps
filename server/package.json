@@ -10,7 +10,8 @@
     "lint": "eslint src tests",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "user:create-admin": "tsx scripts/create-admin.ts"
+    "user:create-admin": "tsx scripts/create-admin.ts",
+    "webhook:send": "tsx scripts/send-webhook.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
