@@ -14,3 +14,8 @@
 - **Context:** Clients, webhook callers, and automated tests need predictable error responses and traceable logs without leaking internal stack traces.
 - **Decision:** Return every API error as `{ "error": { "code", "message", "details"?, "requestId" } }` using the 13 canonical codes in `AGENTS.md` §6 (`AppError` in `server/src/lib/errors.ts`), handled by one central `errorHandler` middleware. Unknown errors always return `500 INTERNAL` with a generic message.
 - **Consequences:** Controllers never write try/catch boilerplate (Express 5 forwards async rejections natively). Every error response correlates directly to server logs via `X-Request-Id`.
+
+## ADR-004: JWT in Authorization header, localStorage trade-off, per-request user load
+- **Context:** The deployed client (Vercel) and API (Render) will run on different origins, where `SameSite` cookies add CORS/CSRF complexity for a small assessment app. Purely stateless JWTs also delay role revocations and account deletions until token expiry.
+- **Decision:** Issue HS256 JWTs (`{ sub, role }`) sent via `Authorization: Bearer <token>` and stored in `localStorage` on the client (documented XSS trade-off). Verify the token on every protected request and immediately load the user from MongoDB (`.lean()`).
+- **Consequences:** Simple cross-origin auth without cookie pitfalls, and role changes or user deletions take effect on the very next request. Trade-off: one extra indexed primary-key lookup per authenticated call and reliance on strict XSS hygiene (no raw HTML injection).
