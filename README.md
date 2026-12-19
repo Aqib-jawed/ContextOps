@@ -1,5 +1,9 @@
 # ContextOps
 
+[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+
+> Replace `OWNER/REPO` with your GitHub repository slug. **CI status:** workflow updated locally in Phase 14; it has **not run yet** until pushed to GitHub.
+
 Connected engineering context console that links deployments, alerts, and incidents around each service.
 
 > **Status:** Work in progress (Phase 1 foundation complete).

@@ -1,0 +1,14 @@
+node_modules
+.git
+.github
+coverage
+dist
+dist-scripts
+*.log
+.env
+.env.*
+!.env.example
+AGENTS.md
+PROJECT.md
+docs/*
+!docs/CODE0_LOG.md

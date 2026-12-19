@@ -23,3 +23,12 @@ Audit against `AGENTS.md` §8 (non-negotiable security rules).
 | Structured log redaction for auth & signature headers | `server/src/lib/logger.ts` | `never writes authorization or webhook signature headers to captured logs` | Pass |
 | Demo Lab gated behind `DEMO_MODE=true` | `server/src/app.ts` | `returns 404 for all demo routes when DEMO_MODE is false` | Pass |
 | Swagger UI CSP relaxation scoped only to `/api/v1/docs` | `server/src/modules/docs/docs.routes.ts` | Manual inspection (`helmet.contentSecurityPolicy` on `/docs` only) | Pass |
+| Client nginx security headers & CSP (`script-src 'self'`) | `client/nginx.conf` | Manual inspection + Docker build | Pass |
+
+## Dependency & Secret Audit (Phase 14)
+
+- **`npm audit --omit=dev`**: `found 0 vulnerabilities` (no forced upgrades run).
+- **Hard-coded secret scan** (`git grep` for AWS/GitHub/API keys, private keys, and 32+ hex `whsec_` tokens): 1 hit, strictly an intentional test mock in `client/src/pages/services-pages.test.tsx:78`. No real secrets in tracked files.
+- **`.env` gitignore verification** (`git check-ignore -v server/.env client/.env .env`): all three match `.gitignore:5:.env*`.
+- **Docker runtime hygiene**: `server/Dockerfile` runs as non-root `node` user with production dependencies only (`npm ci --omit=dev --workspace=server`).
+- **Known accepted trade-offs**: JWT stored in `localStorage` (see `ADR-017`); Demo Lab endpoints bypass HMAC when `DEMO_MODE=true` (see `ADR-016`); nginx CSP allows `'unsafe-inline'` for `style-src` only because `@xyflow/react` positions nodes with inline styles (`script-src` remains `'self'`).

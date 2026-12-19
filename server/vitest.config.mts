@@ -8,6 +8,20 @@ export default defineConfig({
     maxWorkers: 4,
     testTimeout: 30_000,
     hookTimeout: 60_000,
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json-summary', 'lcov'],
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/server.ts'],
+      thresholds: {
+        lines: 80,
+        'src/lib/**/*.ts': {
+          lines: 95,
+          functions: 95,
+          statements: 95,
+        },
+      },
+    },
     env: {
       NODE_ENV: 'test',
       PORT: '4000',
