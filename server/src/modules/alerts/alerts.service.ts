@@ -2,6 +2,7 @@ import { Types, trusted } from 'mongoose';
 import { AppError, ERROR_CODES } from '../../lib/errors';
 import { fingerprint } from '../../lib/fingerprint';
 import { rankOf, type Severity } from '../../lib/severity';
+import { handleAlertForIncident } from '../incidents/incidents.service';
 import { runIdempotentWebhook } from '../webhooks/webhooks.service';
 import { AlertModel, type AlertDoc, type AlertStatus } from './alerts.model';
 import { OBJECT_ID_RE, type AlertWebhookInput, type ListAlertsQuery } from './alerts.schemas';
@@ -166,6 +167,7 @@ async function atomicUpsertAlert(
 export async function ingestAlert(
   serviceId: string,
   input: AlertWebhookInput,
+  minSeverity: Severity = 'high',
   now: Date = new Date(),
 ): Promise<IngestAlertResult> {
   const firedAt = new Date(input.firedAt);
@@ -187,9 +189,12 @@ export async function ingestAlert(
     return { duplicate: true };
   }
 
+  const alert = toPublicAlert(idempotent.value.alert);
+  const incident = await handleAlertForIncident(alert, minSeverity, now);
+
   return {
     duplicate: false,
-    alert: toPublicAlert(idempotent.value.alert),
+    alert: incident ? { ...alert, incidentId: incident.id } : alert,
     isNew: idempotent.value.isNew,
   };
 }

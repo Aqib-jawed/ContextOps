@@ -1,5 +1,6 @@
-import type { Request, Response } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import { AppError, ERROR_CODES } from '../../lib/errors';
+import type { Severity } from '../../lib/severity';
 import { alertIdParamsSchema, alertWebhookSchema, listAlertsQuerySchema } from './alerts.schemas';
 import { getAlertById, ingestAlert, listAlerts, resolveAlert } from './alerts.service';
 
@@ -15,32 +16,34 @@ function parseRawJson(rawBody: Buffer): unknown {
   }
 }
 
-export async function alertWebhookController(req: Request, res: Response): Promise<void> {
-  if (!req.webhook) {
-    throw new AppError(ERROR_CODES.INVALID_SIGNATURE, 401, 'Invalid webhook signature');
-  }
+export function createAlertWebhookController(minSeverity: Severity): RequestHandler {
+  return async (req: Request, res: Response): Promise<void> => {
+    if (!req.webhook) {
+      throw new AppError(ERROR_CODES.INVALID_SIGNATURE, 401, 'Invalid webhook signature');
+    }
 
-  const parsedBody = parseRawJson(req.webhook.rawBody);
-  const input = alertWebhookSchema.parse(parsedBody);
-  const result = await ingestAlert(req.webhook.serviceId, input);
+    const parsedBody = parseRawJson(req.webhook.rawBody);
+    const input = alertWebhookSchema.parse(parsedBody);
+    const result = await ingestAlert(req.webhook.serviceId, input, minSeverity);
 
-  if (result.duplicate) {
-    res.status(200).json({ data: { duplicate: true } });
-    return;
-  }
+    if (result.duplicate) {
+      res.status(200).json({ data: { duplicate: true } });
+      return;
+    }
 
-  if (result.isNew) {
-    res.status(201).json({ data: result.alert });
-    return;
-  }
+    if (result.isNew) {
+      res.status(201).json({ data: result.alert });
+      return;
+    }
 
-  res.status(200).json({
-    data: {
-      ...result.alert,
-      deduplicated: true,
-      count: result.alert.count,
-    },
-  });
+    res.status(200).json({
+      data: {
+        ...result.alert,
+        deduplicated: true,
+        count: result.alert.count,
+      },
+    });
+  };
 }
 
 export async function listAlertsController(req: Request, res: Response): Promise<void> {

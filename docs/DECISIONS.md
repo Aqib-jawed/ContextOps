@@ -44,3 +44,13 @@
 - **Context:** Real monitoring alerts often vary only in numeric readings (e.g., `512ms` vs `530ms`), request UUIDs, or label key order, which would flood responders with duplicate rows unless collapsed. Parallel bursts can also race during upsert.
 - **Decision:** Compute `fingerprint = sha256(serviceId | normalizedTitle | source | sortedLabels)` after masking UUIDs/hex IDs as `<id>` and digit runs as `#`. Enforce a MongoDB **partial unique index** on `(serviceId, fingerprint)` where `status: 'open'`, perform an atomic aggregation-pipeline upsert (keeping `severity`/`severityRank` strictly monotonic), and retry once on `E11000`.
 - **Consequences:** Noisy alerts collapse cleanly into one row with an accurate `count`, concurrent bursts never create duplicate open alerts, and resolving an alert frees the key so a future recurrence opens a fresh alert.
+
+## ADR-010: `active` boolean flag with partial unique index for one active incident per service
+- **Context:** During an outage, dozens of distinct alerts can arrive in parallel for the same service. Checking "does an open/acknowledged incident exist?" in application code before inserting suffers from a classic check-then-act race.
+- **Decision:** Store a boolean `active` field (`true` for `open`/`acknowledged`, `false` for `resolved`) alongside a partial unique index on `(serviceId)` where `active: true`. Alert-driven incident creation catches `E11000`, re-fetches the winning active incident, and attaches the alert instead.
+- **Consequences:** Exactly one active incident per service is guaranteed by MongoDB itself across concurrent requests and multiple server instances. Losing race attempts may leave small gaps in `INC-XXXX` counter numbers, which is harmless.
+
+## ADR-011: Conditional atomic state transitions
+- **Context:** Two responders (or a UI retry) can call `ack` and `resolve` at the same time on the same incident. Loading the document, validating in JS, and calling `save()` allows both requests to overwrite each other.
+- **Decision:** Encode valid transitions in pure `src/lib/incident-state.ts`, and perform every DB transition as a single conditional `findOneAndUpdate` filtered by the allowed current `status` (e.g. `ack` requires `status: 'open'`; `resolve` requires `status in ['open', 'acknowledged']`). Missing documents return `404`; status mismatches return `409 INVALID_TRANSITION`.
+- **Consequences:** Transitions are atomic and race-free with zero distributed locks. Double-ack returns `409`, and parallel `ack` + `resolve` always settles cleanly in `resolved` (`active: false`).

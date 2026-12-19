@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import { SEVERITIES } from '../lib/severity';
 
 if (process.env.NODE_ENV !== 'test') {
   dotenv.config({ quiet: true });
@@ -86,6 +87,7 @@ const ENV_SCHEMA = z.object({
   BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
   SECRETS_ENCRYPTION_KEY: BASE64_32_BYTE_KEY_SCHEMA,
   WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().min(1).max(3600).default(300),
+  INCIDENT_MIN_SEVERITY: z.enum(SEVERITIES).default('high'),
   RATE_LIMIT_ENABLED: BOOLEAN_STRING_SCHEMA(true),
   CORS_ORIGINS: CORS_ORIGINS_SCHEMA,
   TRUST_PROXY: TRUST_PROXY_SCHEMA,

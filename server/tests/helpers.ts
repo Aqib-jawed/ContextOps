@@ -30,6 +30,7 @@ export function createTestConfig(overrides: Partial<Env> = {}): Env {
     BCRYPT_ROUNDS: 4,
     SECRETS_ENCRYPTION_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=',
     WEBHOOK_TOLERANCE_SECONDS: 300,
+    INCIDENT_MIN_SEVERITY: 'high',
     RATE_LIMIT_ENABLED: false,
     CORS_ORIGINS: ['http://localhost:5173'],
     TRUST_PROXY: false,

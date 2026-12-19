@@ -12,6 +12,7 @@ import { createAlertsRouter } from './modules/alerts/alerts.routes';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createDeploymentsRouter } from './modules/deployments/deployments.routes';
 import { healthRouter } from './modules/health/health.routes';
+import { createIncidentsRouter } from './modules/incidents/incidents.routes';
 import { createGraphRouter, createServicesRouter } from './modules/services/services.routes';
 import { createUsersRouter } from './modules/users/users.routes';
 import { createWebhooksRouter } from './modules/webhooks/webhooks.routes';
@@ -47,6 +48,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     createWebhooksRouter({
       encryptionKey: config.SECRETS_ENCRYPTION_KEY,
       toleranceSeconds: config.WEBHOOK_TOLERANCE_SECONDS,
+      incidentMinSeverity: config.INCIDENT_MIN_SEVERITY,
       webhookLimiter,
     }),
   );
@@ -63,6 +65,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/graph', createGraphRouter(authenticate));
   app.use('/api/v1/deployments', createDeploymentsRouter(authenticate));
   app.use('/api/v1/alerts', createAlertsRouter(authenticate));
+  app.use('/api/v1/incidents', createIncidentsRouter(authenticate));
 
   if (options.configureRoutes) {
     options.configureRoutes(app);

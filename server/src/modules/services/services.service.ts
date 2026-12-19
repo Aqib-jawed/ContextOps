@@ -3,6 +3,7 @@ import { decryptSecret, encryptSecret, generateWebhookSecret } from '../../lib/c
 import { AppError, ERROR_CODES } from '../../lib/errors';
 import { detectCycle } from '../../lib/graph';
 import { decodeCursor, encodeCursor } from '../../lib/pagination';
+import { IncidentModel } from '../incidents/incidents.model';
 import { ServiceModel, type EscalationPolicy, type ServiceDoc } from './services.model';
 import {
   OBJECT_ID_RE,
@@ -299,7 +300,18 @@ export async function deleteService(id: string): Promise<{ id: string; deleted: 
     );
   }
 
-  // TODO(phase-6): block deletion when the service has an active incident.
+  const activeIncident = await IncidentModel.exists({
+    serviceId: existing._id,
+    active: true,
+  }).exec();
+  if (activeIncident) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      'Cannot delete service while it has an active incident',
+    );
+  }
+
   await ServiceModel.findByIdAndDelete(id).exec();
   return { id, deleted: true };
 }
