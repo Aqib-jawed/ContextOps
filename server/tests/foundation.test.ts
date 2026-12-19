@@ -172,6 +172,7 @@ describe('env validation', () => {
     PORT: '4000',
     MONGODB_URI: 'mongodb://127.0.0.1:27017/contextops',
     JWT_SECRET: 'a-very-long-secret-value-at-least-32-chars',
+    SECRETS_ENCRYPTION_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=',
     CORS_ORIGINS: 'http://localhost:5173, https://app.example.com',
     TRUST_PROXY: '1',
     LOG_LEVEL: 'info',

@@ -10,6 +10,7 @@ import { createHttpLogger, requestIdMiddleware } from './middleware/request-id';
 import { createSecurityMiddleware } from './middleware/security';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { healthRouter } from './modules/health/health.routes';
+import { createGraphRouter, createServicesRouter } from './modules/services/services.routes';
 import { createUsersRouter } from './modules/users/users.routes';
 
 export interface CreateAppOptions {
@@ -38,6 +39,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1', healthRouter);
   app.use('/api/v1/auth', createAuthRouter({ config, authenticate, authLimiter }));
   app.use('/api/v1/users', createUsersRouter(authenticate));
+  app.use(
+    '/api/v1/services',
+    createServicesRouter({ authenticate, encryptionKey: config.SECRETS_ENCRYPTION_KEY }),
+  );
+  app.use('/api/v1/graph', createGraphRouter(authenticate));
 
   if (options.configureRoutes) {
     options.configureRoutes(app);

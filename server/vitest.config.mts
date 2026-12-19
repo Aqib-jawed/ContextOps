@@ -14,6 +14,7 @@ export default defineConfig({
       JWT_SECRET: 'test-only-secret-that-is-at-least-32-chars-long',
       JWT_EXPIRES_IN: '1h',
       BCRYPT_ROUNDS: '4',
+      SECRETS_ENCRYPTION_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=',
       RATE_LIMIT_ENABLED: 'false',
       CORS_ORIGINS: 'http://localhost:5173',
       TRUST_PROXY: 'false',

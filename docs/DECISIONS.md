@@ -19,3 +19,13 @@
 - **Context:** The deployed client (Vercel) and API (Render) will run on different origins, where `SameSite` cookies add CORS/CSRF complexity for a small assessment app. Purely stateless JWTs also delay role revocations and account deletions until token expiry.
 - **Decision:** Issue HS256 JWTs (`{ sub, role }`) sent via `Authorization: Bearer <token>` and stored in `localStorage` on the client (documented XSS trade-off). Verify the token on every protected request and immediately load the user from MongoDB (`.lean()`).
 - **Consequences:** Simple cross-origin auth without cookie pitfalls, and role changes or user deletions take effect on the very next request. Trade-off: one extra indexed primary-key lookup per authenticated call and reliance on strict XSS hygiene (no raw HTML injection).
+
+## ADR-005: Encrypt, do not hash, webhook secrets
+- **Context:** Incoming webhooks are verified using `HMAC-SHA256(secret, timestamp + "." + rawBody)`. Unlike user passwords, the server must recover the original secret key to compute the expected HMAC.
+- **Decision:** Store per-service webhook secrets (`whsec_<hex>`) encrypted with AES-256-GCM using a 32-byte `SECRETS_ENCRYPTION_KEY` from env and a fresh random 12-byte IV per encryption (`{ ciphertext, iv, tag }`), marked `select: false`, and shown in plaintext only once at creation or rotation.
+- **Consequences:** Secrets are protected at rest against database dumps and authenticated against tampering via the GCM tag. Rotating `SECRETS_ENCRYPTION_KEY` later would require re-encrypting stored secrets (acceptable for single-key assessment scope).
+
+## ADR-006: `dependsOn` edge direction semantics
+- **Context:** Service graphs are confusing unless "upstream" and "downstream" have one consistent meaning across correlation, impact views, and UI edges.
+- **Decision:** Store `dependsOn` as outgoing edges `from -> to` meaning "`from` depends on (calls) `to`". BFS over `dependsOn` finds upstream dependencies (used by incident correlation); reversing those edges finds downstream dependents (blast radius / impact view).
+- **Consequences:** Matches how engineers naturally declare a service's dependencies (`web-app` depends on `api-gateway`), keeps graph algorithms in `src/lib/graph.ts` pure and tiny, and guarantees cycle-free DAGs via `detectCycle()` on every write.

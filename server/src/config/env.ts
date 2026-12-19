@@ -56,6 +56,24 @@ const CORS_ORIGINS_SCHEMA = z
       .filter((origin) => origin.length > 0),
   );
 
+const BASE64_32_BYTE_KEY_SCHEMA = z
+  .string()
+  .min(1, 'is required')
+  .superRefine((value, ctx) => {
+    const trimmed = value.trim();
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) {
+      ctx.addIssue({ code: 'custom', message: 'must be valid base64 encoding 32 bytes' });
+      return;
+    }
+    const decoded = Buffer.from(trimmed, 'base64');
+    if (decoded.length !== 32) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `must decode to exactly 32 bytes (got ${decoded.length})`,
+      });
+    }
+  });
+
 const ENV_SCHEMA = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -66,6 +84,7 @@ const ENV_SCHEMA = z.object({
     .regex(/^\d+[smhd]?$/, 'must be a duration like "1h", "15m", "7d", or seconds')
     .default('1h'),
   BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
+  SECRETS_ENCRYPTION_KEY: BASE64_32_BYTE_KEY_SCHEMA,
   RATE_LIMIT_ENABLED: BOOLEAN_STRING_SCHEMA(true),
   CORS_ORIGINS: CORS_ORIGINS_SCHEMA,
   TRUST_PROXY: TRUST_PROXY_SCHEMA,
