@@ -79,3 +79,8 @@
 - **Context:** Reviewers evaluating the live demo should be able to trigger a full deploy → alert storm → correlation cascade in one click without managing `whsec_` keys in the browser.
 - **Decision:** Expose `/api/v1/demo/*` only when `DEMO_MODE=true` (otherwise unmounted → `404`), protect scenarios with `member`/`admin` RBAC and a `20/min/user` rate limit, reuse the real `ingestDeployment`/`ingestAlert`/`resolveIncident` services, and label every response with `{ signed: false, note: "Demo Lab bypasses HMAC; real ingestion is signed" }`.
 - **Consequences:** Smooth one-click reviewer experience while keeping real webhook ingestion strictly HMAC-signed. Never enable `DEMO_MODE` on a sensitive production deployment.
+
+## ADR-017: `localStorage` JWT storage trade-off and mitigations
+- **Context:** Deployed frontend (Vercel) and API (Render) sit on different origins, where `SameSite` HttpOnly cookies complicate CORS and CSRF handling for a solo project.
+- **Decision:** Store the HS256 access token in `localStorage` (wrapped in safe `try/catch` helpers) and send it via `Authorization: Bearer <token>`. Mitigate XSS exposure by avoiding `dangerouslySetInnerHTML`, keeping token lifetime short (`1h`), using Helmet CSP on the API, and loading/validating the user from MongoDB on every request.
+- **Consequences:** Simple, reliable cross-origin auth and easy testing. Acknowledged trade-off: an XSS vulnerability could read the token until expiry; documented in `docs/KNOWN_LIMITATIONS.md`.
