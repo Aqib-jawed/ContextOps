@@ -35,6 +35,7 @@ export function createTestConfig(overrides: Partial<Env> = {}): Env {
     CORRELATION_TAU_MINUTES: 60,
     ESCALATION_TICK_SECONDS: 30,
     SCHEDULER_ENABLED: false,
+    DEMO_MODE: true,
     RATE_LIMIT_ENABLED: false,
     CORS_ORIGINS: ['http://localhost:5173'],
     TRUST_PROXY: false,

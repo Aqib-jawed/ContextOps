@@ -74,3 +74,8 @@
 - **Context:** A service timeline merges three separate collections (deployments, alerts, embedded incident timeline entries) without introducing a denormalized event-store collection.
 - **Decision:** Fetch up to `limit + 1` newest items from each source constrained by `at <= cursor.at`, flatten and filter exact `(at, refId)` cursor ties, sort newest first, and slice `limit`.
 - **Consequences:** Fast, indexed, and simple with deterministic pagination across tied timestamps. Trade-off: if one incident contains more than `limit` embedded timeline entries, older entries from that same incident beyond the fetch window could be clipped when paginating deeply—acceptable for typical service histories.
+
+## ADR-016: Demo Lab deliberately bypasses HMAC, gated by `DEMO_MODE`
+- **Context:** Reviewers evaluating the live demo should be able to trigger a full deploy → alert storm → correlation cascade in one click without managing `whsec_` keys in the browser.
+- **Decision:** Expose `/api/v1/demo/*` only when `DEMO_MODE=true` (otherwise unmounted → `404`), protect scenarios with `member`/`admin` RBAC and a `20/min/user` rate limit, reuse the real `ingestDeployment`/`ingestAlert`/`resolveIncident` services, and label every response with `{ signed: false, note: "Demo Lab bypasses HMAC; real ingestion is signed" }`.
+- **Consequences:** Smooth one-click reviewer experience while keeping real webhook ingestion strictly HMAC-signed. Never enable `DEMO_MODE` on a sensitive production deployment.

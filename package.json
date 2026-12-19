@@ -19,7 +19,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "user:create-admin": "npm run user:create-admin --workspace=server",
-    "webhook:send": "npm run webhook:send --workspace=server --"
+    "webhook:send": "npm run webhook:send --workspace=server --",
+    "db:seed": "npm run db:seed --workspace=server --"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",

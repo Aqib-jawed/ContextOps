@@ -63,6 +63,11 @@ async function start(): Promise<void> {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, 'ContextOps server listening');
   });
 
+  // Guard against slowloris and hanging sockets in production.
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 35_000;
+  server.keepAliveTimeout = 5_000;
+
   startScheduler({
     tickSeconds: env.ESCALATION_TICK_SECONDS,
     enabled: env.SCHEDULER_ENABLED,

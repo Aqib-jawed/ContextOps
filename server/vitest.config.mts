@@ -5,6 +5,7 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
     setupFiles: ['tests/setup.ts'],
+    maxWorkers: 4,
     testTimeout: 30_000,
     hookTimeout: 60_000,
     env: {
@@ -21,6 +22,7 @@ export default defineConfig({
       CORRELATION_TAU_MINUTES: '60',
       ESCALATION_TICK_SECONDS: '30',
       SCHEDULER_ENABLED: 'false',
+      DEMO_MODE: 'true',
       RATE_LIMIT_ENABLED: 'false',
       CORS_ORIGINS: 'http://localhost:5173',
       TRUST_PROXY: 'false',

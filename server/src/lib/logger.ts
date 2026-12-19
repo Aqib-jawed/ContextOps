@@ -1,11 +1,12 @@
 // Structured Pino logger factory with secret redaction and dev-only pretty output.
 // Kept pure (no Express or Mongoose imports) so it can be reused anywhere.
 
-import pino, { type Logger } from 'pino';
+import pino, { type DestinationStream, type Logger } from 'pino';
 
 export interface LoggerOptions {
   level: string;
   nodeEnv: 'development' | 'test' | 'production';
+  destination?: DestinationStream;
 }
 
 const REDACT_PATHS = [
@@ -19,9 +20,9 @@ const REDACT_PATHS = [
 ];
 
 export function createLogger(options: LoggerOptions): Logger {
-  const isDev = options.nodeEnv === 'development';
+  const isDev = options.nodeEnv === 'development' && !options.destination;
 
-  return pino({
+  const pinoOptions = {
     level: options.level,
     redact: {
       paths: REDACT_PATHS,
@@ -39,5 +40,7 @@ export function createLogger(options: LoggerOptions): Logger {
           },
         }
       : {}),
-  });
+  };
+
+  return options.destination ? pino(pinoOptions, options.destination) : pino(pinoOptions);
 }

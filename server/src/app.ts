@@ -10,7 +10,9 @@ import { createHttpLogger, requestIdMiddleware } from './middleware/request-id';
 import { createJsonParser, createSecurityMiddleware } from './middleware/security';
 import { createAlertsRouter } from './modules/alerts/alerts.routes';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createDemoRouter } from './modules/demo/demo.routes';
 import { createDeploymentsRouter } from './modules/deployments/deployments.routes';
+import { createDocsRouter } from './modules/docs/docs.routes';
 import { healthRouter } from './modules/health/health.routes';
 import { createIncidentsRouter } from './modules/incidents/incidents.routes';
 import { createDashboardRouter } from './modules/insights/insights.routes';
@@ -30,7 +32,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const logger =
     options.logger ?? createLogger({ level: config.LOG_LEVEL, nodeEnv: config.NODE_ENV });
 
-  const { globalLimiter, authLimiter, webhookLimiter } = createRateLimiters(
+  const { globalLimiter, authLimiter, webhookLimiter, demoLimiter } = createRateLimiters(
     config.RATE_LIMIT_ENABLED,
   );
   const authenticate = createAuthenticate(config.JWT_SECRET);
@@ -64,6 +66,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(createJsonParser());
 
   app.use('/api/v1', healthRouter);
+  app.use('/api/v1', createDocsRouter());
   app.use('/api/v1/auth', createAuthRouter({ config, authenticate, authLimiter }));
   app.use('/api/v1/users', createUsersRouter(authenticate));
   app.use(
@@ -77,6 +80,20 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/dashboard', createDashboardRouter(authenticate));
   app.use('/api/v1/public', createPublicRouter());
   app.use('/api/v1/ecosystem', createEcosystemRouter());
+
+  if (config.DEMO_MODE) {
+    app.use(
+      '/api/v1/demo',
+      createDemoRouter({
+        authenticate,
+        demoLimiter,
+        minSeverity: config.INCIDENT_MIN_SEVERITY,
+        correlationParams,
+        logger,
+        config,
+      }),
+    );
+  }
 
   if (options.configureRoutes) {
     options.configureRoutes(app);
