@@ -5,18 +5,18 @@ export function PublicLayout() {
   const { user } = useAuth();
 
   return (
-    <div className="min-h-screen bg-canvas text-text">
+    <div className="flex min-h-screen flex-col bg-canvas text-text">
       <header className="border-b border-border bg-surface/80 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link
             to="/"
-            className="flex items-center gap-2 text-sm font-semibold tracking-tight text-text"
+            className="flex items-center gap-2 text-sm font-semibold tracking-tight text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             <span className="h-2.5 w-2.5 rounded-full bg-accent" aria-hidden="true" />
             <span>ContextOps</span>
           </Link>
 
-          <nav aria-label="Public navigation" className="flex items-center gap-4 text-sm">
+          <nav aria-label="Public navigation" className="flex items-center gap-3 text-sm sm:gap-4">
             <Link to="/" className="text-muted transition-colors hover:text-text">
               Portal
             </Link>
@@ -48,9 +48,26 @@ export function PublicLayout() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         <Outlet />
       </main>
+
+      <footer className="border-t border-border bg-surface/60">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p>Unofficial candidate project, not affiliated with or endorsed by Frigga Cloud.</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link to="/" className="transition-colors hover:text-text">
+              Ecosystem Portal
+            </Link>
+            <Link to="/status" className="transition-colors hover:text-text">
+              Status Page
+            </Link>
+            <Link to="/code0" className="transition-colors hover:text-text">
+              Built with Code0
+            </Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
