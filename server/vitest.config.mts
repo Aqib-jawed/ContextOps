@@ -1,0 +1,20 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
+    setupFiles: ['tests/setup.ts'],
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
+    env: {
+      NODE_ENV: 'test',
+      PORT: '4000',
+      MONGODB_URI: 'mongodb://127.0.0.1:27017/contextops-test',
+      JWT_SECRET: 'test-only-secret-that-is-at-least-32-chars-long',
+      CORS_ORIGINS: 'http://localhost:5173',
+      TRUST_PROXY: 'false',
+      LOG_LEVEL: 'silent',
+    },
+  },
+});
