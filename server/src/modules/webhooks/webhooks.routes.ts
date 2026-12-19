@@ -1,4 +1,6 @@
 import express, { Router, type RequestHandler } from 'express';
+import type { Logger } from 'pino';
+import type { CorrelationParams } from '../../lib/correlation';
 import type { Severity } from '../../lib/severity';
 import { JSON_BODY_LIMIT } from '../../middleware/security';
 import { createVerifyWebhook } from '../../middleware/verify-webhook';
@@ -9,6 +11,8 @@ export interface WebhooksRouterOptions {
   encryptionKey: string;
   toleranceSeconds: number;
   incidentMinSeverity: Severity;
+  correlationParams?: Partial<CorrelationParams>;
+  logger?: Logger;
   webhookLimiter: RequestHandler;
   getNowSeconds?: () => number;
 }
@@ -28,7 +32,11 @@ export function createWebhooksRouter(options: WebhooksRouterOptions): Router {
     '/:slug/alerts',
     rawJson,
     verifyWebhook,
-    createAlertWebhookController(options.incidentMinSeverity),
+    createAlertWebhookController({
+      minSeverity: options.incidentMinSeverity,
+      correlationParams: options.correlationParams,
+      logger: options.logger,
+    }),
   );
 
   return router;

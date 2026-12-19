@@ -1,4 +1,6 @@
 import { Types, trusted } from 'mongoose';
+import type { Logger } from 'pino';
+import type { CorrelationParams } from '../../lib/correlation';
 import { AppError, ERROR_CODES } from '../../lib/errors';
 import { fingerprint } from '../../lib/fingerprint';
 import { rankOf, type Severity } from '../../lib/severity';
@@ -164,12 +166,26 @@ async function atomicUpsertAlert(
   return { alert: result.value, isNew };
 }
 
+export interface IngestAlertOptions {
+  minSeverity?: Severity;
+  correlationParams?: Partial<CorrelationParams>;
+  logger?: Logger;
+  now?: Date;
+}
+
 export async function ingestAlert(
   serviceId: string,
   input: AlertWebhookInput,
-  minSeverity: Severity = 'high',
-  now: Date = new Date(),
+  minSeverityOrOptions: Severity | IngestAlertOptions = 'high',
+  nowArg: Date = new Date(),
 ): Promise<IngestAlertResult> {
+  const options: IngestAlertOptions =
+    typeof minSeverityOrOptions === 'string'
+      ? { minSeverity: minSeverityOrOptions, now: nowArg }
+      : minSeverityOrOptions;
+  const now = options.now ?? new Date();
+  const minSeverity = options.minSeverity ?? 'high';
+
   const firedAt = new Date(input.firedAt);
   if (firedAt.getTime() > now.getTime() + MAX_FUTURE_SKEW_MS) {
     throw new AppError(ERROR_CODES.VALIDATION_ERROR, 400, 'Validation failed', [
@@ -190,7 +206,12 @@ export async function ingestAlert(
   }
 
   const alert = toPublicAlert(idempotent.value.alert);
-  const incident = await handleAlertForIncident(alert, minSeverity, now);
+  const incident = await handleAlertForIncident(alert, {
+    minSeverity,
+    correlationParams: options.correlationParams,
+    logger: options.logger,
+    now,
+  });
 
   return {
     duplicate: false,

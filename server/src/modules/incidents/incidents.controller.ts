@@ -1,4 +1,5 @@
-import type { Request, Response } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
+import type { CorrelationParams } from '../../lib/correlation';
 import { AppError, ERROR_CODES } from '../../lib/errors';
 import {
   addIncidentUpdateSchema,
@@ -12,6 +13,7 @@ import {
   acknowledgeIncident,
   addIncidentUpdate,
   assignIncident,
+  computeSuspects,
   getIncidentByIdOrNumber,
   listIncidents,
   resolveIncident,
@@ -64,4 +66,14 @@ export async function assignIncidentController(req: Request, res: Response): Pro
   const { assigneeId } = assignIncidentSchema.parse(req.body);
   const incident = await assignIncident(id, requireActorId(req), assigneeId);
   res.status(200).json({ data: incident });
+}
+
+export function createRecomputeSuspectsController(
+  correlationParams: Partial<CorrelationParams>,
+): RequestHandler {
+  return async (req: Request, res: Response): Promise<void> => {
+    const { id } = incidentIdParamsSchema.parse(req.params);
+    const incident = await computeSuspects(id, correlationParams);
+    res.status(200).json({ data: incident });
+  };
 }

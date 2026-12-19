@@ -32,6 +32,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
     config.RATE_LIMIT_ENABLED,
   );
   const authenticate = createAuthenticate(config.JWT_SECRET);
+  const correlationParams = {
+    lookbackMinutes: config.CORRELATION_LOOKBACK_MINUTES,
+    tauMinutes: config.CORRELATION_TAU_MINUTES,
+  };
 
   const app = express();
   app.disable('x-powered-by');
@@ -49,6 +53,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
       encryptionKey: config.SECRETS_ENCRYPTION_KEY,
       toleranceSeconds: config.WEBHOOK_TOLERANCE_SECONDS,
       incidentMinSeverity: config.INCIDENT_MIN_SEVERITY,
+      correlationParams,
+      logger,
       webhookLimiter,
     }),
   );
@@ -65,7 +71,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/graph', createGraphRouter(authenticate));
   app.use('/api/v1/deployments', createDeploymentsRouter(authenticate));
   app.use('/api/v1/alerts', createAlertsRouter(authenticate));
-  app.use('/api/v1/incidents', createIncidentsRouter(authenticate));
+  app.use('/api/v1/incidents', createIncidentsRouter({ authenticate, correlationParams }));
 
   if (options.configureRoutes) {
     options.configureRoutes(app);

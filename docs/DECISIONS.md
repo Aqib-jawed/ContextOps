@@ -54,3 +54,8 @@
 - **Context:** Two responders (or a UI retry) can call `ack` and `resolve` at the same time on the same incident. Loading the document, validating in JS, and calling `save()` allows both requests to overwrite each other.
 - **Decision:** Encode valid transitions in pure `src/lib/incident-state.ts`, and perform every DB transition as a single conditional `findOneAndUpdate` filtered by the allowed current `status` (e.g. `ack` requires `status: 'open'`; `resolve` requires `status in ['open', 'acknowledged']`). Missing documents return `404`; status mismatches return `409 INVALID_TRANSITION`.
 - **Consequences:** Transitions are atomic and race-free with zero distributed locks. Double-ack returns `409`, and parallel `ack` + `resolve` always settles cleanly in `resolved` (`active: false`).
+
+## ADR-012: Transparent heuristic for change-to-incident correlation (`corr-v1`)
+- **Context:** On-call engineers need a fast, trustworthy shortlist of recent deploys likely linked to an incident, and the assessment requires an explainable algorithm rather than an opaque model or "AI" claim.
+- **Decision:** Rank qualifying production deployments (`success` or `rolled_back`) within `CORRELATION_LOOKBACK_MINUTES` (360) and `maxDepth=2` upstream hops using `score = exp(-minutesBefore / tau) * graphScore` (`tau=60`, `graphScore={0: 1.0, 1: 0.6, 2: 0.3}`), returning the top 3 with human-readable reasons and numeric breakdown.
+- **Consequences:** Pure, deterministic, zero-latency, and easy to explain line by line. Trade-off: it is a correlation heuristic, not causal root-cause analysis—it cannot detect config/infra changes, database migrations without a deploy event, or slow-burning bugs older than the lookback window.

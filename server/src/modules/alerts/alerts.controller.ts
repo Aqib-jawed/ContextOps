@@ -1,4 +1,6 @@
 import type { Request, RequestHandler, Response } from 'express';
+import type { Logger } from 'pino';
+import type { CorrelationParams } from '../../lib/correlation';
 import { AppError, ERROR_CODES } from '../../lib/errors';
 import type { Severity } from '../../lib/severity';
 import { alertIdParamsSchema, alertWebhookSchema, listAlertsQuerySchema } from './alerts.schemas';
@@ -16,7 +18,15 @@ function parseRawJson(rawBody: Buffer): unknown {
   }
 }
 
-export function createAlertWebhookController(minSeverity: Severity): RequestHandler {
+export interface AlertWebhookControllerOptions {
+  minSeverity: Severity;
+  correlationParams?: Partial<CorrelationParams>;
+  logger?: Logger;
+}
+
+export function createAlertWebhookController(
+  options: AlertWebhookControllerOptions,
+): RequestHandler {
   return async (req: Request, res: Response): Promise<void> => {
     if (!req.webhook) {
       throw new AppError(ERROR_CODES.INVALID_SIGNATURE, 401, 'Invalid webhook signature');
@@ -24,7 +34,11 @@ export function createAlertWebhookController(minSeverity: Severity): RequestHand
 
     const parsedBody = parseRawJson(req.webhook.rawBody);
     const input = alertWebhookSchema.parse(parsedBody);
-    const result = await ingestAlert(req.webhook.serviceId, input, minSeverity);
+    const result = await ingestAlert(req.webhook.serviceId, input, {
+      minSeverity: options.minSeverity,
+      correlationParams: options.correlationParams,
+      logger: options.logger,
+    });
 
     if (result.duplicate) {
       res.status(200).json({ data: { duplicate: true } });

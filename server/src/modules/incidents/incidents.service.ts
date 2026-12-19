@@ -1,9 +1,18 @@
 import { Types, trusted } from 'mongoose';
+import type { Logger } from 'pino';
+import {
+  ALGORITHM_VERSION,
+  DEFAULT_CORRELATION_PARAMS,
+  rankSuspects,
+  type CorrelationParams,
+} from '../../lib/correlation';
 import { AppError, ERROR_CODES } from '../../lib/errors';
+import { upstreamDistances } from '../../lib/graph';
 import { formatIncidentNumber, type IncidentStatus } from '../../lib/incident-state';
 import { SEVERITIES, rankOf, type Severity } from '../../lib/severity';
 import { AlertModel } from '../alerts/alerts.model';
 import type { PublicAlert } from '../alerts/alerts.service';
+import { DeploymentModel } from '../deployments/deployments.model';
 import { ServiceModel } from '../services/services.model';
 import { UserModel } from '../users/users.model';
 import { nextSequence } from './counter.model';
@@ -24,6 +33,23 @@ export interface IncidentServiceSummary {
   id: string;
   name: string;
   slug: string;
+}
+
+export interface SuspectedDeploymentSummary {
+  version: string;
+  commitSha: string;
+  author: string;
+  deployedAt: string;
+}
+
+export interface PublicSuspectedChange {
+  deploymentId: string;
+  serviceId: string;
+  score: number;
+  reasons: string[];
+  breakdown: Record<string, unknown>;
+  deployment?: SuspectedDeploymentSummary;
+  service?: IncidentServiceSummary;
 }
 
 export interface PublicTimelineEntry {
@@ -52,13 +78,7 @@ export interface PublicIncident {
   escalationLevel: number;
   nextEscalationAt: string | null;
   timeline: PublicTimelineEntry[];
-  suspectedChanges: Array<{
-    deploymentId: string;
-    serviceId: string;
-    score: number;
-    reasons: string[];
-    breakdown: Record<string, unknown>;
-  }>;
+  suspectedChanges: PublicSuspectedChange[];
   suspectsComputedAt: string | null;
   algorithmVersion: string | null;
   createdAt: string;
@@ -88,6 +108,8 @@ function toPublicTimeline(entry: TimelineEntry): PublicTimelineEntry {
 export function toPublicIncident(
   doc: IncidentDoc,
   service?: IncidentServiceSummary,
+  suspectDeployments?: Map<string, SuspectedDeploymentSummary>,
+  suspectServices?: Map<string, IncidentServiceSummary>,
 ): PublicIncident {
   const result: PublicIncident = {
     id: doc._id.toString(),
@@ -105,13 +127,22 @@ export function toPublicIncident(
     escalationLevel: doc.escalationLevel,
     nextEscalationAt: doc.nextEscalationAt ? doc.nextEscalationAt.toISOString() : null,
     timeline: doc.timeline.map(toPublicTimeline),
-    suspectedChanges: doc.suspectedChanges.map((item) => ({
-      deploymentId: item.deploymentId.toString(),
-      serviceId: item.serviceId.toString(),
-      score: item.score,
-      reasons: item.reasons,
-      breakdown: item.breakdown ?? {},
-    })),
+    suspectedChanges: doc.suspectedChanges.map((item) => {
+      const deploymentId = item.deploymentId.toString();
+      const serviceId = item.serviceId.toString();
+      const enriched: PublicSuspectedChange = {
+        deploymentId,
+        serviceId,
+        score: item.score,
+        reasons: item.reasons,
+        breakdown: item.breakdown ?? {},
+      };
+      const dep = suspectDeployments?.get(deploymentId);
+      if (dep) enriched.deployment = dep;
+      const svc = suspectServices?.get(serviceId);
+      if (svc) enriched.service = svc;
+      return enriched;
+    }),
     suspectsComputedAt: doc.suspectsComputedAt ? doc.suspectsComputedAt.toISOString() : null,
     algorithmVersion: doc.algorithmVersion ?? null,
     createdAt: doc.createdAt.toISOString(),
@@ -176,6 +207,175 @@ async function fetchServiceSummaries(
       { id: svc._id.toString(), name: svc.name, slug: svc.slug },
     ]),
   );
+}
+
+async function fetchDeploymentSummaries(
+  deploymentIds: Types.ObjectId[],
+): Promise<Map<string, SuspectedDeploymentSummary>> {
+  const uniqueIds = [...new Set(deploymentIds.map((id) => id.toString()))].map(
+    (id) => new Types.ObjectId(id),
+  );
+  if (uniqueIds.length === 0) {
+    return new Map();
+  }
+
+  const rows = await DeploymentModel.find({ _id: trusted({ $in: uniqueIds }) })
+    .select('_id version commitSha author deployedAt')
+    .lean<
+      Array<{
+        _id: Types.ObjectId;
+        version: string;
+        commitSha: string;
+        author: string;
+        deployedAt: Date;
+      }>
+    >()
+    .exec();
+
+  return new Map(
+    rows.map((dep) => [
+      dep._id.toString(),
+      {
+        version: dep.version,
+        commitSha: dep.commitSha,
+        author: dep.author,
+        deployedAt: dep.deployedAt.toISOString(),
+      },
+    ]),
+  );
+}
+
+async function enrichIncident(doc: IncidentDoc): Promise<PublicIncident> {
+  const serviceIds = [doc.serviceId, ...doc.suspectedChanges.map((item) => item.serviceId)];
+  const deploymentIds = doc.suspectedChanges.map((item) => item.deploymentId);
+
+  const [serviceMap, deploymentMap] = await Promise.all([
+    fetchServiceSummaries(serviceIds),
+    fetchDeploymentSummaries(deploymentIds),
+  ]);
+
+  return toPublicIncident(doc, serviceMap.get(doc.serviceId.toString()), deploymentMap, serviceMap);
+}
+
+export async function computeSuspects(
+  incidentId: string,
+  params: Partial<CorrelationParams> = {},
+  now: Date = new Date(),
+): Promise<PublicIncident> {
+  const incident = await IncidentModel.findById(incidentId).lean<IncidentDoc>().exec();
+  if (!incident) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Incident not found');
+  }
+
+  const effectiveParams: CorrelationParams = {
+    ...DEFAULT_CORRELATION_PARAMS,
+    ...params,
+  };
+
+  // Single query to load the full dependsOn adjacency graph.
+  const services = await ServiceModel.find({})
+    .select('_id dependsOn')
+    .lean<Array<{ _id: Types.ObjectId; dependsOn: Types.ObjectId[] }>>()
+    .exec();
+
+  const dependsOn: Record<string, string[]> = {};
+  const adjacencyMap = new Map<string, string[]>();
+  for (const svc of services) {
+    const deps = svc.dependsOn.map((id) => id.toString());
+    dependsOn[svc._id.toString()] = deps;
+    adjacencyMap.set(svc._id.toString(), deps);
+  }
+
+  const relevantIds = [
+    ...upstreamDistances(
+      adjacencyMap,
+      incident.serviceId.toString(),
+      effectiveParams.maxDepth,
+    ).keys(),
+  ]
+    .filter((id) => OBJECT_ID_RE.test(id))
+    .map((id) => new Types.ObjectId(id));
+
+  const windowStart = new Date(
+    incident.startedAt.getTime() - effectiveParams.lookbackMinutes * 60_000,
+  );
+
+  // Single indexed query for candidate deployments in the lookback window.
+  const candidateRows =
+    relevantIds.length === 0
+      ? []
+      : await DeploymentModel.find({
+          serviceId: trusted({ $in: relevantIds }),
+          env: 'production',
+          status: trusted({ $in: ['success', 'rolled_back'] }),
+          deployedAt: trusted({ $gte: windowStart, $lte: incident.startedAt }),
+        })
+          .select('_id serviceId env status commitSha author deployedAt')
+          .lean<
+            Array<{
+              _id: Types.ObjectId;
+              serviceId: Types.ObjectId;
+              env: string;
+              status: string;
+              commitSha: string;
+              author: string;
+              deployedAt: Date;
+            }>
+          >()
+          .exec();
+
+  const suspects = rankSuspects({
+    incident: {
+      serviceId: incident.serviceId.toString(),
+      startedAt: incident.startedAt,
+    },
+    dependsOn,
+    deployments: candidateRows.map((row) => ({
+      id: row._id.toString(),
+      serviceId: row.serviceId.toString(),
+      env: row.env,
+      status: row.status,
+      commitSha: row.commitSha,
+      author: row.author,
+      deployedAt: row.deployedAt,
+    })),
+    params: effectiveParams,
+  });
+
+  const updated = await IncidentModel.findByIdAndUpdate(
+    incident._id,
+    {
+      $set: {
+        suspectedChanges: suspects.map((item) => ({
+          deploymentId: new Types.ObjectId(item.deploymentId),
+          serviceId: new Types.ObjectId(item.serviceId),
+          score: item.score,
+          reasons: item.reasons,
+          breakdown: item.breakdown,
+        })),
+        suspectsComputedAt: now,
+        algorithmVersion: ALGORITHM_VERSION,
+      },
+      $push: {
+        timeline: {
+          type: 'suspects_updated',
+          at: now,
+          message: `Ranked ${suspects.length} suspected deployment(s) (${ALGORITHM_VERSION})`,
+          public: false,
+          meta: { count: suspects.length, algorithmVersion: ALGORITHM_VERSION },
+        },
+      },
+    },
+    { returnDocument: 'after' },
+  )
+    .lean<IncidentDoc>()
+    .exec();
+
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Incident not found');
+  }
+
+  return enrichIncident(updated);
 }
 
 async function attachAlertToIncident(
@@ -249,11 +449,24 @@ async function attachAlertToIncident(
   return latest;
 }
 
+export interface HandleAlertOptions {
+  minSeverity: Severity;
+  correlationParams?: Partial<CorrelationParams>;
+  logger?: Logger;
+  now?: Date;
+}
+
 export async function handleAlertForIncident(
   alert: PublicAlert,
-  minSeverity: Severity,
-  now: Date = new Date(),
+  minSeverityOrOptions: Severity | HandleAlertOptions,
+  nowArg: Date = new Date(),
 ): Promise<PublicIncident | null> {
+  const options: HandleAlertOptions =
+    typeof minSeverityOrOptions === 'string'
+      ? { minSeverity: minSeverityOrOptions, now: nowArg }
+      : minSeverityOrOptions;
+  const now = options.now ?? new Date();
+
   const serviceObjectId = new Types.ObjectId(alert.serviceId);
   const active = await IncidentModel.findOne({ serviceId: serviceObjectId, active: true })
     .lean<IncidentDoc>()
@@ -264,7 +477,7 @@ export async function handleAlertForIncident(
     return toPublicIncident(updated);
   }
 
-  if (alert.severityRank < rankOf(minSeverity)) {
+  if (alert.severityRank < rankOf(options.minSeverity)) {
     return null;
   }
 
@@ -297,12 +510,20 @@ export async function handleAlertForIncident(
       { returnDocument: 'after' },
     ).exec();
 
-    return toPublicIncident(created.toObject<IncidentDoc>());
+    // Compute suspects automatically; never let correlation failure block incident creation.
+    try {
+      return await computeSuspects(created._id.toString(), options.correlationParams, now);
+    } catch (err: unknown) {
+      options.logger?.error(
+        { err, incidentId: created._id.toString() },
+        'Failed to compute suspected changes after incident creation',
+      );
+      return toPublicIncident(created.toObject<IncidentDoc>());
+    }
   } catch (err: unknown) {
     if (!isDuplicateKeyError(err)) {
       throw err;
     }
-    // Race lost to another alert creating the service's active incident: attach instead.
     const winner = await IncidentModel.findOne({ serviceId: serviceObjectId, active: true })
       .lean<IncidentDoc>()
       .exec();
@@ -394,8 +615,7 @@ export async function getIncidentByIdOrNumber(idOrNumber: string): Promise<Publi
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Incident not found');
   }
 
-  const serviceMap = await fetchServiceSummaries([doc.serviceId]);
-  return toPublicIncident(doc, serviceMap.get(doc.serviceId.toString()));
+  return enrichIncident(doc);
 }
 
 export async function acknowledgeIncident(

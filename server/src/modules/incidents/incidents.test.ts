@@ -1,10 +1,11 @@
 import bcrypt from 'bcryptjs';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectTestDb, createTestApp, createTestConfig, request } from '../../../tests/helpers';
 import { signPayload } from '../../lib/hmac';
 import { signAccessToken } from '../../lib/jwt';
 import type { Role } from '../../lib/roles';
 import { AlertModel } from '../alerts/alerts.model';
+import { DeploymentModel } from '../deployments/deployments.model';
 import { ServiceModel } from '../services/services.model';
 import { UserModel } from '../users/users.model';
 import { WebhookDeliveryModel } from '../webhooks/webhook-delivery.model';
@@ -80,10 +81,12 @@ describe('incidents engine', () => {
   });
 
   beforeEach(async () => {
+    vi.restoreAllMocks();
     await Promise.all([
       IncidentModel.deleteMany({}).exec(),
       CounterModel.deleteMany({}).exec(),
       AlertModel.deleteMany({}).exec(),
+      DeploymentModel.deleteMany({}).exec(),
       WebhookDeliveryModel.deleteMany({}).exec(),
       ServiceModel.deleteMany({}).exec(),
       UserModel.deleteMany({}).exec(),
@@ -257,6 +260,7 @@ describe('incidents engine', () => {
     );
     expect(timelineTypes).toEqual([
       'incident_opened',
+      'suspects_updated',
       'acknowledged',
       'update',
       'assigned',
@@ -409,6 +413,148 @@ describe('incidents engine', () => {
       id: svc.serviceId,
       name: 'Service web-app',
       slug: 'web-app',
+    });
+  });
+
+  describe('correlation integration', () => {
+    function sendDeploy(
+      app: ReturnType<typeof createTestApp>,
+      slug: string,
+      secret: string,
+      payload: Record<string, unknown>,
+    ) {
+      const raw = JSON.stringify({
+        env: 'production',
+        status: 'success',
+        version: '1.0.0',
+        author: 'Aqib',
+        commitSha: 'abc1234567',
+        ...payload,
+      });
+      const ts = nowSeconds();
+      const sig = `v1=${signPayload(secret, ts, raw)}`;
+      return request(app)
+        .post(`/api/v1/webhooks/${slug}/deployments`)
+        .set('Content-Type', 'application/json')
+        .set('X-ContextOps-Timestamp', String(ts))
+        .set('X-ContextOps-Signature', sig)
+        .send(raw);
+    }
+
+    it('auto-computes enriched suspects on incident creation and updates on recompute', async () => {
+      const app = createTestApp();
+      const admin = await createUser('admin');
+      const member = await createUser('member');
+      const viewer = await createUser('viewer');
+
+      // checkout-api depends on payments-api
+      const payments = await createService(app, admin.token, 'payments-api');
+      const checkoutRes = await request(app)
+        .post('/api/v1/services')
+        .set('Authorization', `Bearer ${admin.token}`)
+        .send({
+          name: 'Service checkout-api',
+          slug: 'checkout-api',
+          repoUrl: 'https://github.com/contextops/checkout-api',
+          owner: 'Checkout Team',
+          tier: 1,
+          isPublic: true,
+          dependsOn: [payments.serviceId],
+        });
+      const checkout = {
+        serviceId: checkoutRes.body.data.id as string,
+        slug: checkoutRes.body.data.slug as string,
+        secret: checkoutRes.body.data.webhookSecret as string,
+      };
+
+      const incidentTime = new Date(Date.now() - 10_000);
+      const olderDep = await sendDeploy(app, payments.slug, payments.secret, {
+        eventId: 'dep-old',
+        version: '2.1.0',
+        commitSha: '1111111abc',
+        author: 'Alice',
+        deployedAt: new Date(incidentTime.getTime() - 20 * 60_000).toISOString(),
+      });
+      expect(olderDep.status).toBe(201);
+
+      const alertRes = await sendAlert(app, checkout.slug, checkout.secret, {
+        eventId: 'inc-corr-1',
+        title: 'Checkout 500 spike',
+        severity: 'high',
+        firedAt: incidentTime.toISOString(),
+      });
+      const incId = alertRes.body.data.incidentId as string;
+
+      const incRes = await request(app)
+        .get(`/api/v1/incidents/${incId}`)
+        .set('Authorization', `Bearer ${viewer.token}`);
+      expect(incRes.status).toBe(200);
+      expect(incRes.body.data.algorithmVersion).toBe('corr-v1');
+      expect(typeof incRes.body.data.suspectsComputedAt).toBe('string');
+      expect(incRes.body.data.suspectedChanges).toHaveLength(1);
+      expect(incRes.body.data.suspectedChanges[0]).toMatchObject({
+        deploymentId: olderDep.body.data.id,
+        serviceId: payments.serviceId,
+        deployment: {
+          version: '2.1.0',
+          commitSha: '1111111abc',
+          author: 'Alice',
+        },
+        service: {
+          id: payments.serviceId,
+          slug: 'payments-api',
+        },
+      });
+      expect((incRes.body.data.timeline as Array<{ type: string }>).map((t) => t.type)).toContain(
+        'suspects_updated',
+      );
+
+      // RBAC: viewer cannot recompute
+      const viewerRecompute = await request(app)
+        .post(`/api/v1/incidents/${incId}/suspects/recompute`)
+        .set('Authorization', `Bearer ${viewer.token}`);
+      expect(viewerRecompute.status).toBe(403);
+
+      // A newer deploy on checkout-api itself arrives later (backdated before startedAt)
+      const newerDep = await sendDeploy(app, checkout.slug, checkout.secret, {
+        eventId: 'dep-new',
+        version: '3.0.0',
+        commitSha: '2222222def',
+        author: 'Bob',
+        deployedAt: new Date(incidentTime.getTime() - 5 * 60_000).toISOString(),
+      });
+      expect(newerDep.status).toBe(201);
+
+      const recomputeRes = await request(app)
+        .post(`/api/v1/incidents/${incId}/suspects/recompute`)
+        .set('Authorization', `Bearer ${member.token}`);
+      expect(recomputeRes.status).toBe(200);
+      expect(recomputeRes.body.data.suspectedChanges).toHaveLength(2);
+      expect(recomputeRes.body.data.suspectedChanges[0].deploymentId).toBe(newerDep.body.data.id);
+      expect(recomputeRes.body.data.suspectedChanges[0].deployment.author).toBe('Bob');
+    });
+
+    it('still opens an incident if correlation throws an error', async () => {
+      const app = createTestApp();
+      const admin = await createUser('admin');
+      const svc = await createService(app, admin.token, 'resilient-api');
+
+      vi.spyOn(DeploymentModel, 'find').mockImplementationOnce(() => {
+        throw new Error('simulated correlation db error');
+      });
+
+      const alertRes = await sendAlert(app, svc.slug, svc.secret, {
+        eventId: 'corr-fail-1',
+        title: 'Service unavailable',
+        severity: 'critical',
+      });
+
+      expect(alertRes.status).toBe(201);
+      expect(typeof alertRes.body.data.incidentId).toBe('string');
+
+      const inc = await IncidentModel.findById(alertRes.body.data.incidentId).lean().exec();
+      expect(inc?.active).toBe(true);
+      expect(inc?.suspectedChanges).toEqual([]);
     });
   });
 });

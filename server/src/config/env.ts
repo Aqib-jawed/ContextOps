@@ -88,6 +88,8 @@ const ENV_SCHEMA = z.object({
   SECRETS_ENCRYPTION_KEY: BASE64_32_BYTE_KEY_SCHEMA,
   WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().min(1).max(3600).default(300),
   INCIDENT_MIN_SEVERITY: z.enum(SEVERITIES).default('high'),
+  CORRELATION_LOOKBACK_MINUTES: z.coerce.number().int().min(1).max(10080).default(360),
+  CORRELATION_TAU_MINUTES: z.coerce.number().int().min(1).max(1440).default(60),
   RATE_LIMIT_ENABLED: BOOLEAN_STRING_SCHEMA(true),
   CORS_ORIGINS: CORS_ORIGINS_SCHEMA,
   TRUST_PROXY: TRUST_PROXY_SCHEMA,
