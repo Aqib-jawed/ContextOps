@@ -4,10 +4,15 @@ import { PublicLayout } from '../components/layout/PublicLayout';
 import { Card } from '../components/ui/Card';
 import { RequireAuth, RequireRole } from '../features/auth/guards';
 import { DashboardPage } from '../pages/DashboardPage';
+import { IncidentDetailPage } from '../pages/IncidentDetailPage';
+import { IncidentsPage } from '../pages/IncidentsPage';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { PublicHomePage } from '../pages/PublicHomePage';
 import { RegisterPage } from '../pages/RegisterPage';
+import { ServiceDetailPage } from '../pages/ServiceDetailPage';
+import { ServicesPage } from '../pages/ServicesPage';
+import { UsersPage } from '../pages/UsersPage';
 
 function ComingSoonPage({ title, phase }: { title: string; phase: number }) {
   return (
@@ -39,23 +44,17 @@ export function AppRoutes() {
         }
       >
         <Route index element={<DashboardPage />} />
-        <Route path="services" element={<ComingSoonPage title="Services" phase={12} />} />
-        <Route
-          path="services/:slug"
-          element={<ComingSoonPage title="Service Detail" phase={12} />}
-        />
-        <Route path="incidents" element={<ComingSoonPage title="Incidents" phase={12} />} />
-        <Route
-          path="incidents/:number"
-          element={<ComingSoonPage title="Incident Detail" phase={12} />}
-        />
+        <Route path="services" element={<ServicesPage />} />
+        <Route path="services/:slug" element={<ServiceDetailPage />} />
+        <Route path="incidents" element={<IncidentsPage />} />
+        <Route path="incidents/:number" element={<IncidentDetailPage />} />
         <Route path="graph" element={<ComingSoonPage title="Dependency Graph" phase={13} />} />
         <Route path="demo" element={<ComingSoonPage title="Demo Lab" phase={13} />} />
         <Route
           path="users"
           element={
             <RequireRole minRole="admin">
-              <ComingSoonPage title="Users" phase={12} />
+              <UsersPage />
             </RequireRole>
           }
         />
