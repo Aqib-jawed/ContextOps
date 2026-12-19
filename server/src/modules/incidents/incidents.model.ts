@@ -103,5 +103,6 @@ const incidentSchema = new Schema<IncidentDoc>(
 // Guarantees at most one active incident per service even under concurrent alert bursts.
 incidentSchema.index({ serviceId: 1 }, { unique: true, partialFilterExpression: { active: true } });
 incidentSchema.index({ status: 1, startedAt: -1 });
+incidentSchema.index({ active: 1, status: 1, nextEscalationAt: 1 });
 
 export const IncidentModel = model<IncidentDoc>('Incident', incidentSchema);

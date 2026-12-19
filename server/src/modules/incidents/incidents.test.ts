@@ -130,7 +130,7 @@ describe('incidents engine', () => {
       severity: 'high',
       startedAt: firstSeenAt,
       escalationLevel: 0,
-      nextEscalationAt: null,
+      nextEscalationAt: new Date(new Date(firstSeenAt).getTime() + 5 * 60_000).toISOString(),
       service: { id: svc.serviceId, name: 'Service checkout-api', slug: 'checkout-api' },
     });
     expect(incRes.body.data.timeline[0].type).toBe('incident_opened');

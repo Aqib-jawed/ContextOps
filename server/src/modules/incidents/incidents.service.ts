@@ -13,7 +13,11 @@ import { SEVERITIES, rankOf, type Severity } from '../../lib/severity';
 import { AlertModel } from '../alerts/alerts.model';
 import type { PublicAlert } from '../alerts/alerts.service';
 import { DeploymentModel } from '../deployments/deployments.model';
-import { ServiceModel } from '../services/services.model';
+import {
+  DEFAULT_ESCALATION_STEPS,
+  ServiceModel,
+  type EscalationPolicy,
+} from '../services/services.model';
 import { UserModel } from '../users/users.model';
 import { nextSequence } from './counter.model';
 import {
@@ -481,6 +485,20 @@ export async function handleAlertForIncident(
     return null;
   }
 
+  const serviceDoc = await ServiceModel.findById(serviceObjectId)
+    .select('escalationPolicy')
+    .lean<{ escalationPolicy?: EscalationPolicy }>()
+    .exec();
+  const policySteps =
+    serviceDoc?.escalationPolicy?.steps && serviceDoc.escalationPolicy.steps.length > 0
+      ? serviceDoc.escalationPolicy.steps
+      : DEFAULT_ESCALATION_STEPS;
+  const startedAt = new Date(alert.firstSeenAt);
+  const firstStep = policySteps[0];
+  const nextEscalationAt = firstStep
+    ? new Date(startedAt.getTime() + firstStep.afterMinutes * 60_000)
+    : null;
+
   const number = await nextSequence('incident');
   try {
     const created = await IncidentModel.create({
@@ -490,9 +508,9 @@ export async function handleAlertForIncident(
       severity: alert.severity,
       status: 'open',
       active: true,
-      startedAt: new Date(alert.firstSeenAt),
+      startedAt,
       escalationLevel: 0,
-      nextEscalationAt: null,
+      nextEscalationAt,
       timeline: [
         {
           type: 'incident_opened',

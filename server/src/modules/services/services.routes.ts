@@ -7,6 +7,7 @@ import {
   getGraphController,
   getServiceController,
   listServicesController,
+  updateEscalationPolicyController,
   updateServiceController,
 } from './services.controller';
 
@@ -31,6 +32,7 @@ export function createServicesRouter(options: ServicesRouterOptions): Router {
     requireRole('admin'),
     createRotateSecretController(options.encryptionKey),
   );
+  router.put('/:id/escalation-policy', requireRole('admin'), updateEscalationPolicyController);
 
   return router;
 }

@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import { createApp } from './app';
 import { connectDb, disconnectDb } from './config/db';
 import { env } from './config/env';
+import { startScheduler, stopScheduler } from './jobs/scheduler';
 import { createLogger } from './lib/logger';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -37,6 +38,7 @@ function registerShutdownHandlers(server: Server): void {
 
     void (async () => {
       try {
+        stopScheduler(logger);
         await closeServer(server);
         await disconnectDb();
         logger.info('Graceful shutdown completed');
@@ -59,6 +61,12 @@ async function start(): Promise<void> {
   const app = createApp({ config: env, logger });
   const server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, 'ContextOps server listening');
+  });
+
+  startScheduler({
+    tickSeconds: env.ESCALATION_TICK_SECONDS,
+    enabled: env.SCHEDULER_ENABLED,
+    logger,
   });
 
   registerShutdownHandlers(server);

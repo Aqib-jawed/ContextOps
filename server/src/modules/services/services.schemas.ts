@@ -89,6 +89,40 @@ export const listServicesQuerySchema = paginationQuerySchema.extend({
   tier: z.coerce.number().int().min(1).max(3).optional(),
 });
 
+export const escalationStepSchema = z
+  .object({
+    afterMinutes: z.coerce
+      .number()
+      .int('must be an integer')
+      .min(1, 'must be at least 1 minute')
+      .max(1440, 'must be at most 1440 minutes'),
+    notifyRole: z.enum(['member', 'admin']),
+  })
+  .strict();
+
+export const escalationPolicySchema = z
+  .object({
+    steps: z
+      .array(escalationStepSchema)
+      .min(1, 'must contain at least 1 step')
+      .max(5, 'must contain at most 5 steps')
+      .superRefine((steps, ctx) => {
+        for (let i = 1; i < steps.length; i += 1) {
+          const prev = steps[i - 1];
+          const curr = steps[i];
+          if (prev && curr && curr.afterMinutes <= prev.afterMinutes) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [i, 'afterMinutes'],
+              message: 'must be strictly greater than the previous step',
+            });
+          }
+        }
+      }),
+  })
+  .strict();
+
 export type CreateServiceInput = z.infer<typeof createServiceSchema>;
 export type UpdateServiceInput = z.infer<typeof updateServiceSchema>;
 export type ListServicesQuery = z.infer<typeof listServicesQuerySchema>;
+export type EscalationPolicyInput = z.infer<typeof escalationPolicySchema>;

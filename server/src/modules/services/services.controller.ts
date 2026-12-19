@@ -2,6 +2,7 @@ import type { Request, RequestHandler, Response } from 'express';
 import { AppError, ERROR_CODES } from '../../lib/errors';
 import {
   createServiceSchema,
+  escalationPolicySchema,
   listServicesQuerySchema,
   serviceIdOrSlugParamsSchema,
   serviceIdParamsSchema,
@@ -14,6 +15,7 @@ import {
   getServiceByIdOrSlug,
   listServices,
   rotateServiceSecret,
+  updateEscalationPolicy,
   updateService,
 } from './services.service';
 
@@ -62,6 +64,13 @@ export function createRotateSecretController(encryptionKey: string): RequestHand
     const result = await rotateServiceSecret(id, encryptionKey);
     res.status(200).json({ data: result });
   };
+}
+
+export async function updateEscalationPolicyController(req: Request, res: Response): Promise<void> {
+  const { id } = serviceIdParamsSchema.parse(req.params);
+  const policy = escalationPolicySchema.parse(req.body);
+  const service = await updateEscalationPolicy(id, policy);
+  res.status(200).json({ data: service });
 }
 
 export async function getGraphController(_req: Request, res: Response): Promise<void> {

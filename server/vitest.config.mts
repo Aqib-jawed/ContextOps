@@ -19,6 +19,8 @@ export default defineConfig({
       INCIDENT_MIN_SEVERITY: 'high',
       CORRELATION_LOOKBACK_MINUTES: '360',
       CORRELATION_TAU_MINUTES: '60',
+      ESCALATION_TICK_SECONDS: '30',
+      SCHEDULER_ENABLED: 'false',
       RATE_LIMIT_ENABLED: 'false',
       CORS_ORIGINS: 'http://localhost:5173',
       TRUST_PROXY: 'false',

@@ -9,6 +9,7 @@ import {
   OBJECT_ID_RE,
   slugSchema,
   type CreateServiceInput,
+  type EscalationPolicyInput,
   type ListServicesQuery,
   type UpdateServiceInput,
 } from './services.schemas';
@@ -368,6 +369,24 @@ export async function getGraph(): Promise<GraphResponse> {
   }
 
   return { nodes, edges };
+}
+
+export async function updateEscalationPolicy(
+  id: string,
+  policy: EscalationPolicyInput,
+): Promise<PublicService> {
+  const updated = await ServiceModel.findByIdAndUpdate(
+    id,
+    { $set: { escalationPolicy: policy } },
+    { returnDocument: 'after' },
+  )
+    .lean<ServiceDoc>()
+    .exec();
+
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, 'Service not found');
+  }
+  return toPublicService(updated);
 }
 
 // Internal helper for webhook lookup. Never expose secrets through routes.
